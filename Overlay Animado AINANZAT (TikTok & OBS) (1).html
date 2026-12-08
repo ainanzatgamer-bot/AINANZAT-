@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AINANZAT — Overlay Animado Vertical 9:16 (TikTok / OBS)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --neon-cyan: #2cf5ff;
+      --neon-cyan-deep: #00b8d9;
+      --neon-purple: #b55cff;
+      --neon-pink: #e879f9;
+      --panel-bg: rgba(9, 18, 36, 0.72);
+      --panel-bg-subtle: rgba(11, 22, 43, 0.52);
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #040814;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    body.alpha-mode {
+      background: transparent !important;
+    }
+
+    /* Viewport wrapper that adapts cleanly to both preview and 1080x1920 OBS Browser Source */
+    .stage-shell {
+      min-height: 100vh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      background: radial-gradient(circle at 50% 20%, rgba(44, 245, 255, 0.08), transparent 55%),
+                  radial-gradient(circle at 80% 75%, rgba(181, 92, 255, 0.09), transparent 50%),
+                  #040814;
+    }
+
+    body.alpha-mode .stage-shell {
+      padding: 0;
+      min-height: 1080px;
+      background: transparent !important;
+    }
+
+    /* 9:16 vertical stage */
+    .overlay-stage {
+      position: relative;
+      width: min(100vw - 24px, calc((100vh - 24px) * 0.5625), 540px);
+      aspect-ratio: 9 / 16;
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow:
+        0 0 0 1px rgba(44, 245, 255, 0.25),
+        0 20px 60px rgba(0, 0, 0, 0.78),
+        0 0 45px rgba(44, 245, 255, 0.14);
+      background: #050b1a;
+      transition: background 0.35s ease, box-shadow 0.35s ease, border-radius 0.35s ease;
+    }
+
+    /* When exact 1080x1920 container is used in OBS or full-screen vertical */
+    @media (min-width: 1080px) and (min-height: 1920px) {
+      .overlay-stage.obs-exact {
+        width: 1080px;
+        height: 1920px;
+        max-width: 1080px;
+        border-radius: 0;
+      }
+    }
+
+    body.alpha-mode .overlay-stage {
+      background: transparent !important;
+      box-shadow: none !important;
+    }
+
+    /* Deep space nebula + canvas layer */
+    .space-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      transition: opacity 0.4s ease, visibility 0.4s ease;
+    }
+
+    body.alpha-mode .space-backdrop {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .nebula-layer {
+      position: absolute;
+      inset: -12%;
+      background:
+        radial-gradient(ellipse at 22% 18%, rgba(22, 118, 172, 0.36) 0%, transparent 52%),
+        radial-gradient(ellipse at 78% 26%, rgba(117, 52, 186, 0.30) 0%, transparent 55%),
+        radial-gradient(ellipse at 50% 62%, rgba(16, 74, 128, 0.35) 0%, transparent 60%),
+        radial-gradient(ellipse at 25% 88%, rgba(139, 55, 189, 0.28) 0%, transparent 50%),
+        linear-gradient(180deg, #050b1b 0%, #09152c 45%, #071024 78%, #050a17 100%);
+      animation: cosmicDrift 26s ease-in-out infinite alternate;
+    }
+
+    @keyframes cosmicDrift {
+      0% {
+        transform: translate3d(-1.5%, -1%, 0) scale(1.04) rotate(0deg);
+      }
+      50% {
+        transform: translate3d(1.5%, 1.2%, 0) scale(1.08) rotate(0.8deg);
+      }
+      100% {
+        transform: translate3d(-1%, 1.8%, 0) scale(1.05) rotate(-0.6deg);
+      }
+    }
+
+    #starCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Foreground overlay layout */
+    .hud-layer {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      padding: 3.4% 4.2% 2.6%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Tech/Neon frame styling with animated light sweep */
+    .cyber-frame {
+      position: relative;
+      background: var(--panel-bg);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      overflow: hidden;
+    }
+
+    /* When alpha mode is enabled, gameplay, webcam, and chat become transparent capture zones */
+    body.alpha-mode .capture-hole {
+      background: transparent !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+
+    body.alpha-mode .capture-placeholder {
+      opacity: 0.22;
+    }
+
+    /* Sweeping light glint across frames */
+    .cyber-frame::after {
+      content: "";
+      position: absolute;
+      top: -40%;
+      left: -130%;
+      width: 55%;
+      height: 180%;
+      background: linear-gradient(
+        115deg,
+        transparent 0%,
+        rgba(44, 245, 255, 0.05) 35%,
+        rgba(255, 255, 255, 0.22) 50%,
+        rgba(181, 92, 255, 0.08) 65%,
+        transparent 100%
+      );
+      transform: skewX(-18deg);
+      animation: lightSweep 6.5s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    .cyber-frame.delay-1::after {
+      animation-delay: 1.6s;
+    }
+    .cyber-frame.delay-2::after {
+      animation-delay: 3.2s;
+    }
+    .cyber-frame.delay-3::after {
+      animation-delay: 4.8s;
+    }
+
+    @keyframes lightSweep {
+      0%, 72% {
+        left: -130%;
+        opacity: 0;
+      }
+      78% {
+        opacity: 1;
+      }
+      100% {
+        left: 165%;
+        opacity: 0;
+      }
+    }
+
+    /* Animated neon border glow pulse */
+    @keyframes neonPulse {
+      0%, 100% {
+        filter: drop-shadow(0 0 5px rgba(44, 245, 255, 0.55)) drop-shadow(0 0 12px rgba(181, 92, 255, 0.28));
+      }
+      50% {
+        filter: drop-shadow(0 0 9px rgba(44, 245, 255, 0.88)) drop-shadow(0 0 18px rgba(181, 92, 255, 0.52));
+      }
+    }
+
+    .neon-glow {
+      animation: neonPulse 3.6s ease-in-out infinite;
+    }
+
+    /* LIVE badge pulsing dot */
+    @keyframes liveDotPulse {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(255, 59, 92, 0.85), 0 0 8px #ff3b5c;
+      }
+      50% {
+        transform: scale(1.25);
+        box-shadow: 0 0 0 6px rgba(255, 59, 92, 0), 0 0 14px #ff3b5c;
+      }
+    }
+
+    .live-dot {
+      animation: liveDotPulse 1.5s infinite ease-in-out;
+    }
+
+    /* Diagonal neon streaks top right */
+    @keyframes streakSlide {
+      0%, 100% {
+        opacity: 0.75;
+        transform: translateX(0);
+      }
+      50% {
+        opacity: 1;
+        transform: translateX(4px);
+      }
+    }
+
+    .top-streaks {
+      animation: streakSlide 3s ease-in-out infinite;
+    }
+
+    /* Social handle shimmer & highlight */
+    @keyframes socialHighlight {
+      0%, 100% {
+        transform: translateY(0);
+        filter: drop-shadow(0 0 4px rgba(44, 245, 255, 0.35));
+      }
+      50% {
+        transform: translateY(-2px);
+        filter: drop-shadow(0 0 10px rgba(44, 245, 255, 0.85));
+      }
+    }
+
+    .social-item {
+      animation: socialHighlight 4.2s ease-in-out infinite;
+      transition: transform 0.25s ease, filter 0.25s ease;
+    }
+
+    .social-item:nth-child(2) {
+      animation-delay: 1.4s;
+    }
+
+    .social-item:nth-child(3) {
+      animation-delay: 2.8s;
+    }
+
+    .social-item:hover {
+      transform: translateY(-3px) scale(1.04);
+      filter: drop-shadow(0 0 12px rgba(181, 92, 255, 0.85));
+    }
+
+    /* Mascot subtle breathing and floating motion */
+    @keyframes mascotFloat {
+      0%, 100% {
+        transform: translateY(0px) scale(1);
+      }
+      50% {
+        transform: translateY(-5px) scale(1.018);
+      }
+    }
+
+    @keyframes mascotAura {
+      0%, 100% {
+        opacity: 0.45;
+        transform: scale(0.96);
+      }
+      50% {
+        opacity: 0.85;
+        transform: scale(1.05);
+      }
+    }
+
+    .mascot-float {
+      animation: mascotFloat 4.2s ease-in-out infinite;
+      transform-origin: bottom center;
+    }
+
+    .mascot-aura {
+      animation: mascotAura 4.2s ease-in-out infinite;
+    }
+
+    /* Glass sheen inside gameplay & webcam panels */
+    .glass-sheen {
+      background: linear-gradient(
+        130deg,
+        rgba(255, 255, 255, 0.08) 0%,
+        rgba(44, 245, 255, 0.03) 34%,
+        transparent 52%,
+        rgba(181, 92, 255, 0.04) 100%
+      );
+    }
+
+    /* Font families */
+    .font-display {
+      font-family: 'Orbitron', 'Inter', sans-serif;
+    }
+
+    /* Editable stat inputs */
+    .stat-input {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: #ffffff;
+      text-align: center;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .stat-input:hover {
+      border-color: rgba(44, 245, 255, 0.25);
+      background: rgba(44, 245, 255, 0.05);
+    }
+
+    .stat-input:focus {
+      border-color: var(--neon-cyan);
+      background: rgba(6, 16, 34, 0.88);
+      box-shadow: 0 0 10px rgba(44, 245, 255, 0.35);
+      user-select: text;
+    }
+
+    /* Alert toast inside chat/alerts or stage */
+    @keyframes popAlert {
+      0% {
+        opacity: 0;
+        transform: translateY(10px) scale(0.95);
+      }
+      15% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      85% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.97);
+      }
+    }
+
+    .alert-toast {
+      animation: popAlert 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Heart pulse & rank-up burst animations for Top Me Gusta */
+    @keyframes heartBeatGlow {
+      0%, 100% {
+        transform: scale(1);
+        filter: drop-shadow(0 0 4px rgba(244, 63, 94, 0.75));
+      }
+      50% {
+        transform: scale(1.22);
+        filter: drop-shadow(0 0 11px rgba(251, 113, 133, 1));
+      }
+    }
+
+    .heart-pulse {
+      display: inline-block;
+      animation: heartBeatGlow 1.35s ease-in-out infinite;
+    }
+
+    @keyframes rankFlash {
+      0% {
+        box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.85), inset 0 0 18px rgba(244, 63, 94, 0.45);
+        transform: scale(1.03);
+      }
+      100% {
+        box-shadow: 0 0 0 10px rgba(251, 191, 36, 0), inset 0 0 0 rgba(244, 63, 94, 0);
+        transform: scale(1);
+      }
+    }
+
+    .rank-boost {
+      animation: rankFlash 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes floatHeartParticle {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, 4px, 0) scale(0.55) rotate(-8deg);
+      }
+      20% {
+        opacity: 1;
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(var(--hx, 0px), -54px, 0) scale(1.25) rotate(12deg);
+      }
+    }
+
+    .heart-particle {
+      position: absolute;
+      pointer-events: none;
+      z-index: 30;
+      animation: floatHeartParticle 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Custom scrollbar for control drawer on small screens */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(44, 245, 255, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Collapsible Streamer Control Panel (can be hidden for clean OBS Browser Source capture) -->
+  <div id="controlRoot" class="fixed top-3 right-3 z-50 flex flex-col items-end gap-2">
+    <button
+      id="togglePanelBtn"
+      type="button"
+      aria-expanded="true"
+      class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-cyan-300 border border-cyan-400/40 shadow-lg backdrop-blur-md text-xs sm:text-sm font-semibold transition cursor-pointer"
+    >
+      <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+      </svg>
+      <span id="togglePanelLabel">Ocultar Controles</span>
+    </button>
+
+    <aside
+      id="controlDrawer"
+      class="w-72 sm:w-80 max-h-[82vh] overflow-y-auto rounded-2xl bg-slate-950/92 border border-cyan-400/35 text-slate-100 p-4 shadow-2xl backdrop-blur-xl space-y-3.5 text-xs"
+    >
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <div>
+          <p class="font-display text-xs font-bold tracking-wider text-cyan-300">AINANZAT STUDIO</p>
+          <p class="text-[11px] text-slate-400">9:16 (1080×1920) TikTok & OBS</p>
+        </div>
+        <span class="px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/40 text-purple-200 text-[10px] font-semibold">
+          EN VIVO
+        </span>
+      </div>
+
+      <!-- OBS Alpha Mode Toggle -->
+      <div class="flex items-center justify-between bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+        <div>
+          <p class="font-semibold text-white text-xs">OBS Alpha Mode</p>
+          <p class="text-[10px] text-slate-400 leading-tight">Fondo y zonas de captura transparentes</p>
+        </div>
+        <button
+          id="alphaModeBtn"
+          type="button"
+          role="switch"
+          aria-checked="false"
+          class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-700 transition-colors duration-200 ease-in-out focus:outline-none"
+        >
+          <span
+            id="alphaKnob"
+            class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-0"
+          ></span>
+        </button>
+      </div>
+
+      <!-- Editable Stats -->
+      <div class="space-y-2">
+        <p class="font-semibold text-cyan-300 uppercase tracking-wider text-[10px]">Estadísticas en Directo</p>
+        <div>
+          <label for="ctrlFollower" class="block text-[10px] text-slate-400 mb-0.5">ÚLTIMO SEGUIDOR:</label>
+          <input id="ctrlFollower" type="text" value="..." maxlength="22" class="w-full rounded-lg bg-slate-900 border border-slate-700 focus:border-cyan-400 px-2.5 py-1.5 text-xs text-white outline-none" />
+        </div>
+        <div>
+          <label for="ctrlSubscriber" class="block text-[10px] text-slate-400 mb-0.5">NUEVO SUSCRIPTOR:</label>
+          <input id="ctrlSubscriber" type="text" value="..." maxlength="22" class="w-full rounded-lg bg-slate-900 border border-slate-700 focus:border-cyan-400 px-2.5 py-1.5 text-xs text-white outline-none" />
+        </div>
+        <div>
+          <label for="ctrlDonator" class="block text-[10px] text-slate-400 mb-0.5">TOP DONADOR:</label>
+          <input id="ctrlDonator" type="text" value="..." maxlength="22" class="w-full rounded-lg bg-slate-900 border border-slate-700 focus:border-cyan-400 px-2.5 py-1.5 text-xs text-white outline-none" />
+        </div>
+      </div>
+
+      <!-- Editable Top Me Gusta (Corazones) -->
+      <div class="space-y-2 pt-1 border-t border-slate-800">
+        <div class="flex items-center justify-between">
+          <p class="font-semibold text-rose-300 uppercase tracking-wider text-[10px]">Top Me Gusta (Corazones ❤️)</p>
+          <button id="simHeartsBtn" type="button" class="px-2 py-0.5 rounded-md bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 text-[10px] font-bold transition cursor-pointer">
+            + Lluvia ❤️
+          </button>
+        </div>
+
+        <!-- Top 1 Inputs -->
+        <div class="grid grid-cols-5 gap-1.5 items-center">
+          <span class="col-span-1 font-display font-bold text-[10px] text-amber-300">TOP 1</span>
+          <input id="ctrlLikeName1" type="text" value="LunaPixel" maxlength="16" placeholder="Usuario" class="col-span-2 rounded-lg bg-slate-900 border border-amber-400/40 focus:border-amber-300 px-2 py-1 text-[11px] text-white outline-none" />
+          <input id="ctrlLikeCount1" type="text" value="12.5K" maxlength="10" placeholder="Likes" class="col-span-2 rounded-lg bg-slate-900 border border-amber-400/40 focus:border-amber-300 px-2 py-1 text-[11px] text-amber-200 text-right outline-none" />
+        </div>
+
+        <!-- Top 2 Inputs -->
+        <div class="grid grid-cols-5 gap-1.5 items-center">
+          <span class="col-span-1 font-display font-bold text-[10px] text-cyan-300">TOP 2</span>
+          <input id="ctrlLikeName2" type="text" value="NeoVortex" maxlength="16" placeholder="Usuario" class="col-span-2 rounded-lg bg-slate-900 border border-cyan-400/35 focus:border-cyan-300 px-2 py-1 text-[11px] text-white outline-none" />
+          <input id="ctrlLikeCount2" type="text" value="8.9K" maxlength="10" placeholder="Likes" class="col-span-2 rounded-lg bg-slate-900 border border-cyan-400/35 focus:border-cyan-300 px-2 py-1 text-[11px] text-cyan-200 text-right outline-none" />
+        </div>
+
+        <!-- Top 3 Inputs -->
+        <div class="grid grid-cols-5 gap-1.5 items-center">
+          <span class="col-span-1 font-display font-bold text-[10px] text-purple-300">TOP 3</span>
+          <input id="ctrlLikeName3" type="text" value="KuroGaming" maxlength="16" placeholder="Usuario" class="col-span-2 rounded-lg bg-slate-900 border border-purple-400/35 focus:border-purple-300 px-2 py-1 text-[11px] text-white outline-none" />
+          <input id="ctrlLikeCount3" type="text" value="5.4K" maxlength="10" placeholder="Likes" class="col-span-2 rounded-lg bg-slate-900 border border-purple-400/35 focus:border-purple-300 px-2 py-1 text-[11px] text-purple-200 text-right outline-none" />
+        </div>
+      </div>
+
+      <!-- Quick Alert / Chat Simulator -->
+      <div class="space-y-2 pt-1 border-t border-slate-800">
+        <p class="font-semibold text-purple-300 uppercase tracking-wider text-[10px]">Simular Chat / Alerta</p>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="simFollowBtn" type="button" class="px-2 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 font-medium transition cursor-pointer">
+            + Seguidor
+          </button>
+          <button id="simSubBtn" type="button" class="px-2 py-1.5 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/40 text-purple-200 font-medium transition cursor-pointer">
+            ★ Suscriptor
+          </button>
+          <button id="simDonoBtn" type="button" class="px-2 py-1.5 rounded-lg bg-fuchsia-500/15 hover:bg-fuchsia-500/25 border border-fuchsia-400/40 text-fuchsia-200 font-medium transition cursor-pointer">
+            $ Donación
+          </button>
+          <button id="simChatBtn" type="button" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-medium transition cursor-pointer">
+            💬 Mensaje
+          </button>
+        </div>
+      </div>
+
+      <!-- OBS Tip -->
+      <div class="rounded-xl bg-cyan-950/40 border border-cyan-500/25 p-2.5 text-[10px] text-cyan-100/85 leading-relaxed">
+        <strong class="text-cyan-300">Uso en OBS:</strong> Añade una <em>Fuente de navegador</em> de <strong>1080×1920</strong>, activa <strong>OBS Alpha Mode</strong> si deseas transparencia, y oculta este panel.
+      </div>
+    </aside>
+  </div>
+
+  <!-- Main Vertical 9:16 Stage -->
+  <main class="stage-shell">
+    <div id="overlayStage" class="overlay-stage obs-exact" role="region" aria-label="AINANZAT Streaming Overlay">
+      <!-- Animated Deep Space Background -->
+      <div class="space-backdrop" aria-hidden="true">
+        <div class="nebula-layer"></div>
+        <canvas id="starCanvas"></canvas>
+      </div>
+
+      <!-- HUD & Frames Layer -->
+      <div class="hud-layer">
+        <!-- 1. TOP HEADER: Left (Brand Badge + ¡BIENVENIDOS! Banner) + Right (TOP ME GUSTA ❤️ Podium) -->
+        <div class="grid grid-cols-12 items-stretch gap-2">
+          <!-- Top-Left (7 cols): AINANZAT LIVE + ¡BIENVENIDOS! EN DIRECTO -->
+          <div class="col-span-7 flex flex-col justify-between gap-1.5">
+            <!-- AINANZAT + LIVE Hex/Tech Badge -->
+            <div class="relative flex items-center neon-glow w-full">
+              <!-- Left Gamepad Hexagonal Frame -->
+              <svg viewBox="0 0 110 92" class="w-[26%] h-auto shrink-0 -mr-2 z-10" fill="none">
+                <defs>
+                  <linearGradient id="hexGrad1" x1="0" y1="0" x2="110" y2="92" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#38f8ff" />
+                    <stop offset="55%" stop-color="#22a6f2" />
+                    <stop offset="100%" stop-color="#b55cff" />
+                  </linearGradient>
+                </defs>
+                <polygon points="28,4 82,4 106,46 82,88 28,88 4,46" fill="#081730" fill-opacity="0.88" stroke="url(#hexGrad1)" stroke-width="4" />
+                <polygon points="31,11 79,11 99,46 79,81 31,81 11,46" stroke="#2cf5ff" stroke-opacity="0.35" stroke-width="1.5" />
+                <!-- Gamepad Icon -->
+                <path d="M34 49C34 42.5 39 38 45.5 38H64.5C71 38 76 42.5 76 49L78 58C78.7 61.3 76.2 64 72.9 64C70.6 64 68.5 62.7 67.5 60.6L65.8 57H44.2L42.5 60.6C41.5 62.7 39.4 64 37.1 64C33.8 64 31.3 61.3 32 58L34 49Z" fill="#7be8ff" fill-opacity="0.22" stroke="#9ef7ff" stroke-width="2.6" stroke-linejoin="round" />
+                <path d="M44 45V51M41 48H47" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" />
+                <circle cx="65" cy="46" r="2.2" fill="#ffffff" />
+                <circle cx="69" cy="50" r="2.2" fill="#d8b4fe" />
+              </svg>
+
+              <!-- Right Nameplate + LIVE -->
+              <div class="cyber-frame flex-1 rounded-r-2xl rounded-l-lg border-2 border-cyan-300/80 px-2.5 py-1.5 shadow-[0_0_18px_rgba(44,245,255,0.35)]">
+                <div class="font-display font-black tracking-wider text-white leading-none text-[clamp(0.85rem,2.85vw,1.9rem)] drop-shadow-[0_0_10px_rgba(44,245,255,0.65)]">
+                  AINANZAT
+                </div>
+                <div class="flex items-center justify-between mt-1 gap-1.5">
+                  <div class="flex items-center gap-1">
+                    <span class="live-dot inline-block w-2 h-2 rounded-full bg-[#ff3b5c]"></span>
+                    <span class="font-display font-extrabold tracking-widest text-[#ff5c77] text-[clamp(0.55rem,1.7vw,1.05rem)]">
+                      LIVE
+                    </span>
+                  </div>
+                  <!-- Mini slanted neon bars -->
+                  <div class="flex items-center gap-1" aria-hidden="true">
+                    <span class="w-2 h-1.5 bg-cyan-300/80 skew-x-[-28deg] rounded-xs"></span>
+                    <span class="w-2 h-1.5 bg-cyan-400/70 skew-x-[-28deg] rounded-xs"></span>
+                    <span class="w-2 h-1.5 bg-purple-400/75 skew-x-[-28deg] rounded-xs"></span>
+                    <span class="w-2 h-1.5 bg-fuchsia-400/75 skew-x-[-28deg] rounded-xs"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Welcome Banner -->
+            <div class="cyber-frame delay-1 neon-glow w-[92%] rounded-r-xl rounded-l-md border border-cyan-300/75 px-3 py-1.5 bg-gradient-to-r from-[#0b2344]/90 to-[#13224a]/80">
+              <div class="font-display font-extrabold text-white tracking-wide leading-tight text-[clamp(0.64rem,2.05vw,1.25rem)] drop-shadow-[0_0_8px_rgba(44,245,255,0.5)]">
+                ¡BIENVENIDOS!
+              </div>
+              <div class="font-display font-bold text-cyan-200 tracking-wider leading-tight text-[clamp(0.52rem,1.6vw,0.98rem)]">
+                EN DIRECTO
+              </div>
+            </div>
+          </div>
+
+          <!-- Top-Right (5 cols): TOP ME GUSTA ❤️ Ranking Module (TOP 1, TOP 2, TOP 3) -->
+          <div id="topLikesModule" class="col-span-5 cyber-frame delay-1 neon-glow relative rounded-2xl border-2 border-rose-400/75 px-2 py-1.5 flex flex-col justify-between bg-gradient-to-b from-[#131738]/92 via-[#0c1836]/90 to-[#1c1238]/92 shadow-[0_0_20px_rgba(244,63,94,0.28)]">
+            <!-- Header -->
+            <div class="flex items-center justify-center gap-1 border-b border-rose-400/35 pb-0.5">
+              <span class="font-display font-extrabold tracking-wider text-white text-[clamp(0.46rem,1.35vw,0.82rem)] drop-shadow-[0_0_8px_rgba(244,63,94,0.75)]">
+                TOP ME GUSTA
+              </span>
+              <span class="heart-pulse text-[clamp(0.52rem,1.45vw,0.9rem)] leading-none" aria-hidden="true">❤️</span>
+            </div>
+
+            <!-- Podium Rows -->
+            <div class="flex-1 flex flex-col justify-evenly gap-0.5 pt-1">
+              <!-- TOP 1 ❤️ (Gold / Cyan) -->
+              <div id="rankRow1" class="relative flex items-center justify-between gap-1 rounded-lg px-1.5 py-0.5 bg-gradient-to-r from-amber-500/25 via-cyan-500/15 to-amber-400/20 border border-amber-300/75 shadow-[0_0_10px_rgba(251,191,36,0.28)]">
+                <div class="flex items-center gap-1 min-w-0">
+                  <!-- Crown Icon -->
+                  <svg viewBox="0 0 24 24" class="w-[clamp(0.6rem,1.6vw,0.95rem)] h-auto text-amber-300 shrink-0 drop-shadow-[0_0_5px_rgba(251,191,36,0.9)]" fill="currentColor" aria-hidden="true">
+                    <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z" />
+                  </svg>
+                  <span class="font-display font-black text-amber-300 shrink-0 text-[clamp(0.42rem,1.15vw,0.72rem)]">
+                    TOP 1
+                  </span>
+                  <span id="stageLikeName1" class="font-bold text-white truncate text-[clamp(0.45rem,1.25vw,0.76rem)]">
+                    LunaPixel
+                  </span>
+                </div>
+                <div class="flex items-center gap-0.5 shrink-0 font-display font-extrabold text-amber-200 text-[clamp(0.44rem,1.2vw,0.74rem)]">
+                  <span id="stageLikeCount1">12.5K</span>
+                  <span class="heart-pulse text-[clamp(0.44rem,1.15vw,0.7rem)]">❤️</span>
+                </div>
+              </div>
+
+              <!-- TOP 2 ❤️ (Silver / Cyan) -->
+              <div id="rankRow2" class="relative flex items-center justify-between gap-1 rounded-lg px-1.5 py-0.5 bg-gradient-to-r from-slate-300/15 via-cyan-500/15 to-sky-400/15 border border-cyan-300/60">
+                <div class="flex items-center gap-1 min-w-0">
+                  <span class="font-display font-extrabold text-cyan-200 shrink-0 text-[clamp(0.42rem,1.12vw,0.7rem)]">
+                    TOP 2
+                  </span>
+                  <span id="stageLikeName2" class="font-semibold text-slate-100 truncate text-[clamp(0.44rem,1.22vw,0.75rem)]">
+                    NeoVortex
+                  </span>
+                </div>
+                <div class="flex items-center gap-0.5 shrink-0 font-display font-bold text-cyan-200 text-[clamp(0.43rem,1.18vw,0.72rem)]">
+                  <span id="stageLikeCount2">8.9K</span>
+                  <span class="text-[clamp(0.43rem,1.12vw,0.68rem)]">❤️</span>
+                </div>
+              </div>
+
+              <!-- TOP 3 ❤️ (Bronze / Purple) -->
+              <div id="rankRow3" class="relative flex items-center justify-between gap-1 rounded-lg px-1.5 py-0.5 bg-gradient-to-r from-amber-700/20 via-purple-500/18 to-fuchsia-500/15 border border-purple-400/60">
+                <div class="flex items-center gap-1 min-w-0">
+                  <span class="font-display font-extrabold text-purple-200 shrink-0 text-[clamp(0.42rem,1.12vw,0.7rem)]">
+                    TOP 3
+                  </span>
+                  <span id="stageLikeName3" class="font-semibold text-purple-100 truncate text-[clamp(0.44rem,1.22vw,0.75rem)]">
+                    KuroGaming
+                  </span>
+                </div>
+                <div class="flex items-center gap-0.5 shrink-0 font-display font-bold text-purple-200 text-[clamp(0.43rem,1.18vw,0.72rem)]">
+                  <span id="stageLikeCount3">5.4K</span>
+                  <span class="text-[clamp(0.43rem,1.12vw,0.68rem)]">❤️</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. UPPER-MIDDLE: MAIN GAMEPLAY / SCREEN FRAME -->
+        <div class="cyber-frame capture-hole delay-2 neon-glow relative w-full h-[30%] rounded-2xl border-2 border-cyan-300/80 flex items-center justify-center">
+          <!-- SVG corner tech brackets & cyan/purple border accents -->
+          <svg viewBox="0 0 1000 680" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none" fill="none">
+            <defs>
+              <linearGradient id="mainBorderGrad" x1="0" y1="0" x2="1000" y2="680" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#38f8ff" />
+                <stop offset="48%" stop-color="#60a5fa" />
+                <stop offset="100%" stop-color="#c084fc" />
+              </linearGradient>
+            </defs>
+            <rect x="6" y="6" width="988" height="668" rx="22" stroke="url(#mainBorderGrad)" stroke-width="5" />
+            <!-- Inner reticle corners -->
+            <path d="M44 92V44H92" stroke="#2cf5ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.7" />
+            <path d="M908 44H956V92" stroke="#2cf5ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.7" />
+            <path d="M44 588V636H92" stroke="#c084fc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.7" />
+            <path d="M908 636H956V588" stroke="#c084fc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.7" />
+          </svg>
+          <div class="glass-sheen absolute inset-0 pointer-events-none"></div>
+          <div class="capture-placeholder relative z-10 text-center px-4">
+            <p class="font-display font-bold tracking-wider text-white/95 text-[clamp(0.72rem,2.35vw,1.45rem)] leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+              PANTALLA PRINCIPAL / JUEGO
+            </p>
+            <p class="font-display font-semibold tracking-wider text-cyan-200/90 text-[clamp(0.62rem,1.95vw,1.2rem)] mt-0.5">
+              (GAMEPLAY / SCREEN)
+            </p>
+          </div>
+        </div>
+
+        <!-- 3. DIRECTLY BELOW GAMEPLAY FRAME: HORIZONTAL LIVE STATS BAR -->
+        <div class="cyber-frame delay-2 neon-glow relative z-10 w-full rounded-2xl border-2 border-cyan-300/80 px-3 py-1.5 sm:py-2 grid grid-cols-3 gap-1.5 items-center">
+          <!-- Stat 1: ÚLTIMO SEGUIDOR -->
+          <div class="flex flex-col items-center text-center border-r border-cyan-400/25 pr-1">
+            <div class="flex items-center justify-center gap-1">
+              <svg viewBox="0 0 24 24" class="w-[clamp(0.75rem,2.1vw,1.3rem)] h-auto text-cyan-300 shrink-0 drop-shadow-[0_0_6px_rgba(44,245,255,0.7)]" fill="currentColor">
+                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+              </svg>
+              <span class="font-display font-bold text-white leading-tight text-[clamp(0.48rem,1.4vw,0.86rem)]">
+                ÚLTIMO SEGUIDOR:
+              </span>
+            </div>
+            <input
+              id="stageFollower"
+              type="text"
+              value="..."
+              maxlength="22"
+              aria-label="Último seguidor"
+              class="stat-input font-semibold text-[clamp(0.56rem,1.6vw,0.95rem)] mt-0.5"
+            />
+          </div>
+
+          <!-- Stat 2: NUEVO SUSCRIPTOR -->
+          <div class="flex flex-col items-center text-center border-r border-cyan-400/25 px-1">
+            <div class="flex items-center justify-center gap-1">
+              <svg viewBox="0 0 24 24" class="w-[clamp(0.75rem,2.1vw,1.3rem)] h-auto text-cyan-300 shrink-0 drop-shadow-[0_0_6px_rgba(44,245,255,0.7)]" fill="currentColor">
+                <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
+              </svg>
+              <span class="font-display font-bold text-white leading-tight text-[clamp(0.48rem,1.4vw,0.86rem)]">
+                NUEVO SUSCRIPTOR:
+              </span>
+            </div>
+            <input
+              id="stageSubscriber"
+              type="text"
+              value="..."
+              maxlength="22"
+              aria-label="Nuevo suscriptor"
+              class="stat-input font-semibold text-[clamp(0.56rem,1.6vw,0.95rem)] mt-0.5"
+            />
+          </div>
+
+          <!-- Stat 3: TOP DONADOR -->
+          <div class="flex flex-col items-center text-center pl-1">
+            <div class="flex items-center justify-center gap-0.5">
+              <span class="font-display font-black text-cyan-300 leading-none text-[clamp(0.78rem,2.2vw,1.35rem)] drop-shadow-[0_0_6px_rgba(44,245,255,0.7)]">$</span>
+              <span class="font-display font-bold text-white leading-tight text-[clamp(0.48rem,1.4vw,0.86rem)]">
+                TOP DONADOR:
+              </span>
+            </div>
+            <input
+              id="stageDonator"
+              type="text"
+              value="..."
+              maxlength="22"
+              aria-label="Top donador"
+              class="stat-input font-semibold text-[clamp(0.56rem,1.6vw,0.95rem)] mt-0.5"
+            />
+          </div>
+        </div>
+
+        <!-- 4. TWO-COLUMN ROW: CHAT / ALERTAS (Left) + WEBCAM / CÁMARA (Right) -->
+        <div class="grid grid-cols-12 gap-2.5 h-[22%] items-stretch">
+          <!-- LEFT COLUMN: CHAT / ALERTAS -->
+          <div class="col-span-6 cyber-frame delay-3 neon-glow relative rounded-2xl border-2 border-purple-400/75 flex flex-col overflow-hidden">
+            <div class="bg-gradient-to-r from-cyan-500/25 via-purple-500/25 to-cyan-500/20 border-b border-cyan-300/40 py-1 px-2 text-center">
+              <span class="font-display font-bold tracking-wider text-white text-[clamp(0.6rem,1.85vw,1.1rem)] drop-shadow-[0_0_6px_rgba(44,245,255,0.6)]">
+                CHAT / ALERTAS
+              </span>
+            </div>
+            <!-- Chat/Alerts interior lines + live simulated toast feed -->
+            <div id="chatFeed" class="relative flex-1 flex flex-col justify-between p-2 gap-1.5 overflow-hidden text-[clamp(0.54rem,1.5vw,0.88rem)]">
+              <div class="border-b border-cyan-300/20 flex-1"></div>
+              <div class="border-b border-cyan-300/20 flex-1"></div>
+              <div class="border-b border-cyan-300/20 flex-1"></div>
+              <div class="flex-1"></div>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN: WEBCAM / CÁMARA -->
+          <div class="col-span-6 cyber-frame capture-hole delay-3 neon-glow relative rounded-2xl border-2 border-cyan-300/80 flex items-center justify-center">
+            <svg viewBox="0 0 500 320" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none" fill="none">
+              <rect x="4" y="4" width="492" height="312" rx="18" stroke="#38f8ff" stroke-width="3.5" />
+              <path d="M120 4H185M315 4H380" stroke="#c084fc" stroke-width="6" stroke-linecap="round" />
+              <path d="M120 316H185M315 316H380" stroke="#c084fc" stroke-width="6" stroke-linecap="round" />
+            </svg>
+            <div class="glass-sheen absolute inset-0 pointer-events-none"></div>
+            <p class="capture-placeholder relative z-10 font-display font-bold tracking-wider text-white/95 text-center px-2 text-[clamp(0.62rem,1.9vw,1.15rem)] drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
+              WEBCAM / CÁMARA
+            </p>
+            <!-- Mic Icon bottom right -->
+            <div class="absolute bottom-2.5 right-3 text-cyan-200/85 drop-shadow-[0_0_6px_rgba(44,245,255,0.75)]" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="w-[clamp(0.95rem,2.7vw,1.65rem)] h-auto" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="2" width="6" height="11" rx="3" fill="currentColor" fill-opacity="0.25" />
+                <path d="M5 10a7 7 0 0 0 14 0" stroke-linecap="round" />
+                <path d="M12 17v4M8 21h8" stroke-linecap="round" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. BOTTOM SECTION: Character Mascot (Left) + Stacked Social Handles (Right) -->
+        <div class="relative grid grid-cols-12 items-end h-[22.5%] pt-0.5 gap-3">
+          <!-- Bottom-Left (5 cols): Character Mascot with floating & breathing motion -->
+          <div class="mascot-float col-span-5 relative z-20 -ml-2 -mb-2 flex items-end justify-center pointer-events-none">
+            <!-- Soft glowing aura behind mascot -->
+            <div class="mascot-aura absolute inset-x-2 bottom-1 h-4/5 rounded-full bg-gradient-to-t from-cyan-400/30 via-purple-500/20 to-transparent blur-md"></div>
+
+            <!-- Stylized Anime Mascot SVG matching the reference character -->
+            <svg viewBox="0 0 240 270" class="relative z-10 w-[92%] max-w-[215px] h-auto drop-shadow-[0_8px_18px_rgba(0,0,0,0.75)]" fill="none">
+              <defs>
+                <linearGradient id="hairGrad" x1="40" y1="20" x2="200" y2="145" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#8d583b" />
+                  <stop offset="55%" stop-color="#663b25" />
+                  <stop offset="100%" stop-color="#452516" />
+                </linearGradient>
+                <linearGradient id="skinGrad" x1="70" y1="75" x2="170" y2="175" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#ffe0c8" />
+                  <stop offset="100%" stop-color="#f2bfa0" />
+                </linearGradient>
+                <linearGradient id="sweaterGrad" x1="45" y1="175" x2="195" y2="270" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#283854" />
+                  <stop offset="100%" stop-color="#152036" />
+                </linearGradient>
+              </defs>
+
+              <!-- Back hair volume -->
+              <path d="M56 105C44 82 54 45 86 38C104 20 144 20 164 38C194 45 204 82 192 106L185 135H62L56 105Z" fill="#4c2918" />
+
+              <!-- Shoulders & navy sweater over collared shirt -->
+              <path d="M36 270C40 215 66 184 102 176L120 206L138 176C174 184 200 215 204 270H36Z" fill="url(#sweaterGrad)" stroke="#38f8ff" stroke-opacity="0.35" stroke-width="2" />
+              <!-- White collar -->
+              <polygon points="96,174 120,206 104,214 86,184" fill="#f8fafc" />
+              <polygon points="144,174 120,206 136,214 154,184" fill="#e2e8f0" />
+
+              <!-- Neck -->
+              <rect x="104" y="152" width="32" height="32" rx="12" fill="#eab799" />
+
+              <!-- Ears -->
+              <ellipse cx="64" cy="118" rx="10" ry="15" fill="url(#skinGrad)" />
+              <ellipse cx="176" cy="118" rx="10" ry="15" fill="url(#skinGrad)" />
+
+              <!-- Face -->
+              <path d="M67 86C67 60 90 46 120 46C150 46 173 60 173 86V118C173 145 149 164 120 164C91 164 67 145 67 118V86Z" fill="url(#skinGrad)" />
+
+              <!-- Rosy cheeks -->
+              <ellipse cx="86" cy="122" rx="11" ry="6" fill="#ff8fa3" fill-opacity="0.45" />
+              <ellipse cx="154" cy="122" rx="11" ry="6" fill="#ff8fa3" fill-opacity="0.45" />
+
+              <!-- Happy closed eyes -->
+              <path d="M84 108C90 100 100 100 106 108" stroke="#3b2014" stroke-width="3.8" stroke-linecap="round" />
+              <path d="M134 108C140 100 150 100 156 108" stroke="#3b2014" stroke-width="3.8" stroke-linecap="round" />
+
+              <!-- Gentle smile -->
+              <path d="M108 134C114 141 126 141 132 134" stroke="#7c3f2c" stroke-width="3.2" stroke-linecap="round" />
+
+              <!-- Fluffy tousled brown hair -->
+              <path d="M58 96C50 74 58 46 82 38C88 22 110 16 125 25C142 15 166 22 174 40C195 48 202 74 190 98C184 82 174 74 164 84C158 68 144 64 134 78C126 62 112 62 104 80C94 66 80 70 74 86C68 80 62 86 58 96Z" fill="url(#hairGrad)" />
+              <!-- Hair highlight -->
+              <path d="M84 46C98 37 116 37 128 45" stroke="#b47b5a" stroke-width="3" stroke-linecap="round" opacity="0.6" />
+              <path d="M136 44C148 39 160 42 168 50" stroke="#b47b5a" stroke-width="2.6" stroke-linecap="round" opacity="0.5" />
+            </svg>
+          </div>
+
+          <!-- Bottom-Right (7 cols): Social Media Networks Stacked Vertically (One Network Per Row) -->
+          <div class="col-span-7 relative z-10 h-full flex flex-col justify-between gap-1.5 pb-1">
+            <!-- Row 1: TikTok -->
+            <div class="social-item cyber-frame flex-1 flex items-center justify-between rounded-xl border border-cyan-300/70 px-3 py-1 bg-gradient-to-r from-[#091834]/90 to-[#161a3f]/85 shadow-[0_0_12px_rgba(44,245,255,0.22)]">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-cyan-400/15 border border-cyan-300/40 flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" class="w-[clamp(0.85rem,2.3vw,1.35rem)] h-auto text-white drop-shadow-[0_0_6px_rgba(44,245,255,0.75)]" fill="currentColor">
+                    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+                  </svg>
+                </div>
+                <span class="font-display font-bold tracking-wide text-white truncate text-[clamp(0.58rem,1.75vw,1.05rem)]">
+                  @ainanzat
+                </span>
+              </div>
+              <span class="text-[clamp(0.45rem,1.25vw,0.72rem)] font-display font-semibold uppercase tracking-widest text-cyan-300/80 shrink-0">
+                TIKTOK
+              </span>
+            </div>
+
+            <!-- Row 2: YouTube -->
+            <div class="social-item cyber-frame delay-1 flex-1 flex items-center justify-between rounded-xl border border-purple-400/70 px-3 py-1 bg-gradient-to-r from-[#091834]/90 to-[#1e153e]/85 shadow-[0_0_12px_rgba(181,92,255,0.22)]">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-purple-400/15 border border-purple-300/40 flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" class="w-[clamp(0.9rem,2.4vw,1.4rem)] h-auto text-white drop-shadow-[0_0_6px_rgba(181,92,255,0.75)]" fill="currentColor">
+                    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+                  </svg>
+                </div>
+                <span class="font-display font-bold tracking-wide text-white truncate text-[clamp(0.58rem,1.75vw,1.05rem)]">
+                  @ainanzat
+                </span>
+              </div>
+              <span class="text-[clamp(0.45rem,1.25vw,0.72rem)] font-display font-semibold uppercase tracking-widest text-purple-300/80 shrink-0">
+                YOUTUBE
+              </span>
+            </div>
+
+            <!-- Row 3: Instagram -->
+            <div class="social-item cyber-frame delay-2 flex-1 flex items-center justify-between rounded-xl border border-cyan-300/70 px-3 py-1 bg-gradient-to-r from-[#091834]/90 to-[#161a3f]/85 shadow-[0_0_12px_rgba(44,245,255,0.22)]">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-cyan-400/15 border border-cyan-300/40 flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" class="w-[clamp(0.85rem,2.3vw,1.35rem)] h-auto text-white drop-shadow-[0_0_6px_rgba(44,245,255,0.75)]" fill="currentColor">
+                    <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
+                  </svg>
+                </div>
+                <span class="font-display font-bold tracking-wide text-white truncate text-[clamp(0.58rem,1.75vw,1.05rem)]">
+                  @ainanzat
+                </span>
+              </div>
+              <span class="text-[clamp(0.45rem,1.25vw,0.72rem)] font-display font-semibold uppercase tracking-widest text-cyan-300/80 shrink-0">
+                INSTAGRAM
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* -----------------------------------------------------------
+       * 1. RESPONSIVE STARFIELD & TWINKLING COSMIC CANVAS
+       * --------------------------------------------------------- */
+      const canvas = document.getElementById("starCanvas");
+      const stage = document.getElementById("overlayStage");
+      const ctx = canvas.getContext("2d");
+      let stars = [];
+      let shootingStar = null;
+      let animId = null;
+
+      function resizeStarCanvas() {
+        try {
+          const rect = stage.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = Math.max(1, Math.floor(rect.width));
+          const h = Math.max(1, Math.floor(rect.height));
+
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          const count = Math.min(170, Math.max(75, Math.floor((w * h) / 2600)));
+          const palette = ["#ffffff", "#d8f9ff", "#7cf4ff", "#e9d5ff", "#bae6fd"];
+
+          stars = Array.from({ length: count }, () => ({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            r: Math.random() * 1.85 + 0.45,
+            baseAlpha: Math.random() * 0.75 + 0.25,
+            twinkleSpeed: Math.random() * 0.025 + 0.008,
+            phase: Math.random() * Math.PI * 2,
+            driftX: (Math.random() - 0.5) * 0.14,
+            driftY: (Math.random() - 0.5) * 0.12,
+            color: palette[Math.floor(Math.random() * palette.length)],
+            isSparkle: Math.random() < 0.14
+          }));
+        } catch (err) {
+          console.error("Error resizing starfield:", err);
+        }
+      }
+
+      function spawnShootingStar(w, h) {
+        shootingStar = {
+          x: Math.random() * w * 0.75,
+          y: Math.random() * h * 0.45,
+          vx: 5.5 + Math.random() * 3.5,
+          vy: 2.2 + Math.random() * 2.0,
+          life: 1,
+          decay: 0.024
+        };
+      }
+
+      function renderStars() {
+        try {
+          const w = canvas.clientWidth || stage.clientWidth;
+          const h = canvas.clientHeight || stage.clientHeight;
+          ctx.clearRect(0, 0, w, h);
+
+          for (let i = 0; i < stars.length; i++) {
+            const s = stars[i];
+            s.phase += s.twinkleSpeed;
+            s.x += s.driftX;
+            s.y += s.driftY;
+
+            if (s.x < -6) s.x = w + 6;
+            if (s.x > w + 6) s.x = -6;
+            if (s.y < -6) s.y = h + 6;
+            if (s.y > h + 6) s.y = -6;
+
+            const twinkle = 0.5 + 0.5 * Math.sin(s.phase);
+            const alpha = Math.max(0.08, Math.min(1, s.baseAlpha * (0.45 + 0.75 * twinkle)));
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = s.color;
+
+            if (s.isSparkle && twinkle > 0.65) {
+              // 4-point star glint
+              const len = s.r * 3.4 * twinkle;
+              ctx.strokeStyle = s.color;
+              ctx.lineWidth = 1.1;
+              ctx.beginPath();
+              ctx.moveTo(s.x - len, s.y);
+              ctx.lineTo(s.x + len, s.y);
+              ctx.moveTo(s.x, s.y - len);
+              ctx.lineTo(s.x, s.y + len);
+              ctx.stroke();
+            }
+
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r * (0.8 + 0.35 * twinkle), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Occasional subtle shooting star
+          if (!shootingStar && Math.random() < 0.0022) {
+            spawnShootingStar(w, h);
+          }
+
+          if (shootingStar) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, shootingStar.life);
+            const grad = ctx.createLinearGradient(
+              shootingStar.x,
+              shootingStar.y,
+              shootingStar.x - shootingStar.vx * 8,
+              shootingStar.y - shootingStar.vy * 8
+            );
+            grad.addColorStop(0, "#ffffff");
+            grad.addColorStop(0.4, "#2cf5ff");
+            grad.addColorStop(1, "transparent");
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(shootingStar.x, shootingStar.y);
+            ctx.lineTo(shootingStar.x - shootingStar.vx * 8, shootingStar.y - shootingStar.vy * 8);
+            ctx.stroke();
+            ctx.restore();
+
+            shootingStar.x += shootingStar.vx;
+            shootingStar.y += shootingStar.vy;
+            shootingStar.life -= shootingStar.decay;
+            if (shootingStar.life <= 0) {
+              shootingStar = null;
+            }
+          }
+
+          animId = requestAnimationFrame(renderStars);
+        } catch (err) {
+          console.error("Error rendering starfield:", err);
+        }
+      }
+
+      /* -----------------------------------------------------------
+       * 2. COLLAPSIBLE CONTROL PANEL & OBS ALPHA MODE
+       * --------------------------------------------------------- */
+      const togglePanelBtn = document.getElementById("togglePanelBtn");
+      const togglePanelLabel = document.getElementById("togglePanelLabel");
+      const controlDrawer = document.getElementById("controlDrawer");
+      const alphaModeBtn = document.getElementById("alphaModeBtn");
+      const alphaKnob = document.getElementById("alphaKnob");
+
+      let panelOpen = true;
+      let alphaEnabled = false;
+
+      togglePanelBtn.addEventListener("click", () => {
+        panelOpen = !panelOpen;
+        togglePanelBtn.setAttribute("aria-expanded", String(panelOpen));
+        togglePanelLabel.textContent = panelOpen ? "Ocultar Controles" : "Controles";
+        controlDrawer.classList.toggle("hidden", !panelOpen);
+      });
+
+      alphaModeBtn.addEventListener("click", () => {
+        alphaEnabled = !alphaEnabled;
+        alphaModeBtn.setAttribute("aria-checked", String(alphaEnabled));
+        document.body.classList.toggle("alpha-mode", alphaEnabled);
+
+        if (alphaEnabled) {
+          alphaModeBtn.classList.remove("bg-slate-700");
+          alphaModeBtn.classList.add("bg-cyan-500");
+          alphaKnob.classList.remove("translate-x-0");
+          alphaKnob.classList.add("translate-x-5");
+        } else {
+          alphaModeBtn.classList.add("bg-slate-700");
+          alphaModeBtn.classList.remove("bg-cyan-500");
+          alphaKnob.classList.add("translate-x-0");
+          alphaKnob.classList.remove("translate-x-5");
+        }
+      });
+
+      /* -----------------------------------------------------------
+       * 3. TWO-WAY LIVE SYNC FOR STATS & ALERT SIMULATOR
+       * --------------------------------------------------------- */
+      const statPairs = [
+        { ctrl: document.getElementById("ctrlFollower"), stage: document.getElementById("stageFollower") },
+        { ctrl: document.getElementById("ctrlSubscriber"), stage: document.getElementById("stageSubscriber") },
+        { ctrl: document.getElementById("ctrlDonator"), stage: document.getElementById("stageDonator") }
+      ];
+
+      statPairs.forEach(({ ctrl, stage: st }) => {
+        ctrl.addEventListener("input", () => {
+          st.value = ctrl.value.trim() === "" ? "..." : ctrl.value;
+        });
+        st.addEventListener("input", () => {
+          ctrl.value = st.value;
+        });
+      });
+
+      const chatFeed = document.getElementById("chatFeed");
+      const sampleNames = ["NeoVortex", "LunaPixel", "KuroGaming", "AstroNiko", "ValenStream", "ZetaNova"];
+
+      function pushChatAlert(badge, text, accentClass) {
+        const item = document.createElement("div");
+        item.className = `alert-toast rounded-lg px-2 py-1 bg-slate-950/80 border ${accentClass} flex items-center gap-1.5 leading-tight shadow-md`;
+        item.innerHTML = `<span class="font-bold shrink-0">${badge}</span><span class="truncate">${text}</span>`;
+
+        // Keep at most 4 live items visible
+        const activeItems = chatFeed.querySelectorAll(".alert-toast");
+        if (activeItems.length >= 4) {
+          activeItems[0].remove();
+        }
+        chatFeed.appendChild(item);
+
+        setTimeout(() => {
+          if (item.parentNode) item.remove();
+        }, 3600);
+      }
+
+      document.getElementById("simFollowBtn").addEventListener("click", () => {
+        const name = sampleNames[Math.floor(Math.random() * sampleNames.length)];
+        statPairs[0].ctrl.value = name;
+        statPairs[0].stage.value = name;
+        pushChatAlert("♥", `${name} comenzó a seguir`, "border-cyan-400/60 text-cyan-200");
+      });
+
+      document.getElementById("simSubBtn").addEventListener("click", () => {
+        const name = sampleNames[Math.floor(Math.random() * sampleNames.length)];
+        statPairs[1].ctrl.value = name;
+        statPairs[1].stage.value = name;
+        pushChatAlert("★", `¡Nuevo suscriptor: ${name}!`, "border-purple-400/60 text-purple-200");
+      });
+
+      document.getElementById("simDonoBtn").addEventListener("click", () => {
+        const name = sampleNames[Math.floor(Math.random() * sampleNames.length)];
+        const amount = ["$5", "$10", "$25", "$50"][Math.floor(Math.random() * 4)];
+        const label = `${name} (${amount})`;
+        statPairs[2].ctrl.value = label;
+        statPairs[2].stage.value = label;
+        pushChatAlert("$", `${name} donó ${amount}`, "border-fuchsia-400/60 text-fuchsia-200");
+      });
+
+      document.getElementById("simChatBtn").addEventListener("click", () => {
+        const messages = [
+          "¡Qué partida tan épica!",
+          "Saludos desde el chat 👋",
+          "Ese overlay se ve increíble",
+          "¡Vamos AINANZAT!"
+        ];
+        const msg = messages[Math.floor(Math.random() * messages.length)];
+        pushChatAlert("💬", msg, "border-slate-500/60 text-slate-100");
+      });
+
+      /* -----------------------------------------------------------
+       * 4. TOP ME GUSTA (CORAZONES ❤️) LIVE SYNC & PARTICLE BURST
+       * --------------------------------------------------------- */
+      const topLikesModule = document.getElementById("topLikesModule");
+      const rankInputs = [
+        {
+          row: document.getElementById("rankRow1"),
+          ctrlName: document.getElementById("ctrlLikeName1"),
+          ctrlCount: document.getElementById("ctrlLikeCount1"),
+          stageName: document.getElementById("stageLikeName1"),
+          stageCount: document.getElementById("stageLikeCount1")
+        },
+        {
+          row: document.getElementById("rankRow2"),
+          ctrlName: document.getElementById("ctrlLikeName2"),
+          ctrlCount: document.getElementById("ctrlLikeCount2"),
+          stageName: document.getElementById("stageLikeName2"),
+          stageCount: document.getElementById("stageLikeCount2")
+        },
+        {
+          row: document.getElementById("rankRow3"),
+          ctrlName: document.getElementById("ctrlLikeName3"),
+          ctrlCount: document.getElementById("ctrlLikeCount3"),
+          stageName: document.getElementById("stageLikeName3"),
+          stageCount: document.getElementById("stageLikeCount3")
+        }
+      ];
+
+      function triggerRankBoost(rowEl) {
+        rowEl.classList.remove("rank-boost");
+        void rowEl.offsetWidth;
+        rowEl.classList.add("rank-boost");
+      }
+
+      function spawnHeartBurst(count = 7) {
+        const hearts = ["❤️", "💖", "💗", "💜"];
+        for (let i = 0; i < count; i++) {
+          const p = document.createElement("span");
+          p.className = "heart-particle text-xs sm:text-sm";
+          p.textContent = hearts[i % hearts.length];
+          p.style.left = `${15 + Math.random() * 70}%`;
+          p.style.bottom = `${14 + Math.random() * 45}%`;
+          p.style.setProperty("--hx", `${(Math.random() - 0.5) * 44}px`);
+          p.style.animationDelay = `${i * 0.06}s`;
+          topLikesModule.appendChild(p);
+          setTimeout(() => {
+            if (p.parentNode) p.remove();
+          }, 1450);
+        }
+      }
+
+      rankInputs.forEach(({ row, ctrlName, ctrlCount, stageName, stageCount }) => {
+        ctrlName.addEventListener("input", () => {
+          stageName.textContent = ctrlName.value.trim() || "---";
+          triggerRankBoost(row);
+        });
+        ctrlCount.addEventListener("input", () => {
+          stageCount.textContent = ctrlCount.value.trim() || "0";
+          triggerRankBoost(row);
+          spawnHeartBurst(4);
+        });
+      });
+
+      function parseLikeValue(str) {
+        const clean = String(str).trim().toUpperCase().replace(/,/g, "");
+        if (clean.endsWith("K")) {
+          return (parseFloat(clean.slice(0, -1)) || 0) * 1000;
+        }
+        return parseFloat(clean) || 0;
+      }
+
+      function formatLikeValue(num) {
+        if (num >= 1000) {
+          return `${(num / 1000).toFixed(1).replace(/\.0$/, "")}K`;
+        }
+        return String(Math.round(num));
+      }
+
+      document.getElementById("simHeartsBtn").addEventListener("click", () => {
+        const idx = Math.floor(Math.random() * rankInputs.length);
+        const current = parseLikeValue(rankInputs[idx].ctrlCount.value);
+        const increment = (Math.floor(Math.random() * 4) + 2) * 100;
+        const updated = formatLikeValue(current + increment);
+
+        rankInputs[idx].ctrlCount.value = updated;
+        rankInputs[idx].stageCount.textContent = updated;
+        triggerRankBoost(rankInputs[idx].row);
+        spawnHeartBurst(9);
+
+        const user = rankInputs[idx].stageName.textContent;
+        pushChatAlert("❤️", `${user} envió +${increment} Me Gusta (${updated})`, "border-rose-400/65 text-rose-200");
+      });
+
+      window.addEventListener("resize", resizeStarCanvas);
+      window.addEventListener("load", () => {
+        resizeStarCanvas();
+        if (animId) cancelAnimationFrame(animId);
+        renderStars();
+      });
+    })();
+  </script>
+</body>
+</html>
